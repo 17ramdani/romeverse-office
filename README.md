@@ -69,17 +69,22 @@ OFFICE_API_TOKEN=hasil_di_atas
 | GET | `/api/office` | – | Seluruh scene |
 | GET | `/api/agents` | – | Daftar agent (posisi, ruang, status, tugas) |
 | GET | `/api/agents/{slug}` | – | Detail agent + 20 aktivitas terakhir |
+| GET | `/api/jobdesk` | – | Aturan kantor, katalog jenis tugas, tabel routing jenis tugas → agent |
+| GET | `/api/agents/{slug}/jobdesk` | – | Job desk satu agent + `system_prompt` siap pakai untuk Hermes |
 | PATCH | `/api/agents/{slug}` | Bearer | Pindah ruang / ganti status / tugas |
 
 Body PATCH (semua opsional):
 
 ```json
-{ "room": "meeting", "status": "meeting", "task": "Weekly Sync", "x": -9.0, "z": 3.3 }
+{ "room": "meeting", "status": "meeting", "task": "Review endpoint /orders", "task_type": "code_review", "x": -9.0, "z": 3.3 }
 ```
 
 - `room`: `work` · `pantry` · `corridor` · `meeting` · `lobby` · `lounge`
 - `status`: `working` · `meeting` · `break` · `idle` · `offline`. Jika kosong, status mengikuti ruang
   (meeting → `meeting`, pantry/lounge → `break`, work → `working`).
+- `task_type`: **wajib bila mengirim `task`**, dan harus ada di job desk agent. Jika tidak, API membalas
+  `422` dengan saran agent yang tepat, mis. *Tugas "Autentikasi, otorisasi & keamanan" di luar job desk Natt.
+  Serahkan ke: Raul.*
 - `x`, `z`: titik spesifik (meter). Jika kosong, agent mendapat kursi kosong pertama di ruang itu.
 
 Contoh dari VPS Hermes:
@@ -88,13 +93,13 @@ Contoh dari VPS Hermes:
 curl -X PATCH https://kantor.romeverse.space/api/agents/raul \
   -H "Authorization: Bearer $OFFICE_API_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"room":"meeting","task":"Review endpoint /orders"}'
+  -d '{"room":"meeting","task":"Review endpoint /orders","task_type":"code_review"}'
 ```
 
 Uji tanpa Hermes:
 
 ```bash
-php artisan office:move natt meeting --task="QA checklist"
+php artisan office:move natt meeting --task="QA checklist" --type=qa_testing
 ```
 
 ## 5. Karakter agent
@@ -124,22 +129,81 @@ php artisan db:seed --class=OfficeSeeder    # isi tampilan & titik duduk (posisi
 npm run build
 ```
 
-## 6. Kontrol di halaman
+## 6. Job desk
+
+Semua job desk ada di `config/jobdesk.php` (disalin ke kolom `agents.job` oleh seeder):
+
+| Agent | Fokus | Jenis tugas yang boleh |
+|---|---|---|
+| Peter · PM | Rencana sprint, pembagian tugas, laporan ke Rome | planning, coordination, requirements, reporting, documentation |
+| Raul · Backend lead | Database, model, API inti, keamanan | backend_api, database, security, unit_test, code_review, documentation |
+| Enzo · Backend | Integrasi Hermes, queue, performa, server staging | integration, queue_job, performance, devops, backend_api, unit_test, code_review, documentation |
+| Cafu · Frontend | Blade, CSS, scene 3D, UX | frontend_ui, three_d, ux, unit_test, code_review, documentation |
+| Natt · QC | Checklist uji, pengujian, bug report | test_plan, qa_testing, bug_report, documentation |
+
+Setiap job desk juga berisi tanggung jawab, rutinitas, **larangan**, hasil kerja, KPI dan alur serah terima.
+Aturan kantor dari Rome (`rules`) berlaku untuk semua agent.
+
+Alur dengan Hermes:
+1. Saat agent dinyalakan, Hermes mengambil `GET /api/agents/{slug}/jobdesk` dan memakai `system_prompt` sebagai instruksi agent itu.
+2. Saat Rome memberi perintah, Hermes (lewat Peter) melihat `GET /api/jobdesk` → `routing` untuk memilih agent yang tepat.
+3. Hermes mengirim `PATCH /api/agents/{slug}` dengan `task` + `task_type`. Tugas di luar job desk ditolak oleh Laravel.
+
+Setelah mengubah `config/jobdesk.php`: `php artisan db:seed --class=OfficeSeeder`.
+
+## 7. Kontrol di halaman
 
 - **Pencahayaan**: Siang · Malam · Auto WIB (tersimpan di browser)
 - **Dinding**: Potongan 1,15 m (lihat interior) · Utuh + atap
-- Klik agent (di scene atau di daftar Tim) → pilih ruang/status/tugas → **Pindahkan**
+- Klik agent (di scene atau di daftar Tim) → tab **Tugas**: pilih ruang, status, jenis tugas → **Simpan & pindahkan**;
+  tab **Job desk**: tanggung jawab, larangan, KPI agent itu
+- Tombol − / + di tiap panel (atau tombol H) untuk menyembunyikan dan menampilkan panel
 - Scroll untuk zoom sampai dekat (2,5 m) agar wajah agent terlihat
 
-## 7. Tes
+## 8. Tes
 
 ```bash
-php artisan test --filter=OfficeTest
+php artisan test
 ```
 
-## 8. Langkah berikutnya yang wajar
+## 9. Deploy ke VPS aaPanel (romeverse.space)
+
+```
+Laptop (Windows) ──git push──► GitHub (repo private) ──git pull──► VPS aaPanel
+                                                              /www/wwwroot/romeverse.space
+                                                              Nginx → public/  ·  PHP 8.3  ·  SQLite
+                                                              Hermes (localhost) ──► /api
+```
+
+Halaman `/` dan panel "Simpan & pindahkan" dikunci login (HTTP Basic). Buat akun: `php artisan office:admin`.
+API `/api/*` untuk Hermes memakai `OFFICE_API_TOKEN`.
+
+**Pertama kali (via SSH sebagai root):**
+
+```bash
+cd /www/wwwroot
+git clone git@github.com:<akun>/romeverse-office.git romeverse.space
+cd romeverse.space
+git config --global --add safe.directory /www/wwwroot/romeverse.space
+composer install --no-dev --optimize-autoloader
+cp .env.example .env            # lalu edit: APP_ENV=production, APP_DEBUG=false, APP_URL=https://romeverse.space, OFFICE_API_TOKEN=...
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate --force
+php artisan db:seed --class=OfficeSeeder --force
+php artisan office:admin
+npm ci && npm run build
+php artisan optimize
+chown -R www:www storage bootstrap/cache database public/build
+```
+
+Di aaPanel: Website → romeverse.space → Site directory → Running directory `/public`;
+URL rewrite → `laravel5`; PHP 8.3; SSL → Let's Encrypt (setelah DNS mengarah ke VPS ini).
+
+**Update berikutnya:** push dari laptop, lalu di VPS: `cd /www/wwwroot/romeverse.space && bash deploy.sh`.
+
+## 10. Langkah berikutnya yang wajar
 
 1. Deploy ke VPS (Nginx + PHP-FPM), set `OFFICE_API_TOKEN`, sambungkan Hermes ke endpoint PATCH.
 2. Ganti polling dengan Laravel Reverb (WebSocket) bila agent bergerak sangat sering.
-3. Tambahkan login (Breeze) bila halaman akan dibuka publik — saat ini panel "Pindahkan" terbuka untuk siapa pun
-   yang bisa membuka halaman.
+3. Sambungkan Hermes: ambil `system_prompt` tiap agent dan beri Hermes hak akses minimal per agent.
