@@ -1,0 +1,170 @@
+/* Romeverse AI Office — HUD di atas canvas 3D.
+   Warna diambil dari canvas desain: arang #121416, krem #f3efe8, aksen oak #c79a6a. */
+
+:root {
+    --ink: #121416;
+    --ink-2: #1c1f23;
+    --line: #34383d;
+    --cream: #f3efe8;
+    --muted: #b9b3a8;
+    --accent: #c79a6a;
+    --panel: rgba(18, 20, 22, 0.86);
+    --radius: 14px;
+    font-family: Inter, system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--ink); color: var(--cream); }
+
+.office { position: fixed; inset: 0; overflow: hidden; }
+.office canvas { display: block; }
+.label-layer { position: absolute; inset: 0; z-index: 1; } /* label 3D selalu di bawah panel HUD */
+
+.hud {
+    position: absolute;
+    z-index: 5;
+    background: var(--panel);
+    border-radius: var(--radius);
+    backdrop-filter: blur(6px);
+    padding: 22px 24px;
+}
+
+/* ---- sembunyikan / tampilkan panel ---- */
+.hud-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hud-body { display: flex; flex-direction: column; gap: 16px; }
+.hud-team .hud-body { gap: 12px; }
+.hud-toggle {
+    flex-shrink: 0; width: 44px; height: 44px; margin: -10px -12px -10px 0;
+    display: grid; place-items: center; border: 0; border-radius: 10px;
+    background: transparent; color: var(--muted); cursor: pointer;
+}
+.hud-toggle:hover { background: #2a2e33; color: var(--cream); }
+.hud-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hud-toggle .i-show { display: none; }
+.hud.collapsed { width: auto; padding: 12px 16px 12px 18px; }
+.hud.collapsed .hud-body { display: none; }
+.hud.collapsed .hud-toggle { color: var(--accent); }
+.hud.collapsed .hud-toggle .i-hide { display: none; }
+.hud.collapsed .hud-toggle .i-show { display: block; }
+.hud-team h2 .count { font: 600 12px Inter, sans-serif; color: var(--muted); background: #2a2e33; padding: 2px 8px; border-radius: 999px; vertical-align: middle; margin-left: 6px; }
+
+/* ---- panel judul ---- */
+.hud-brand { left: 20px; top: 20px; width: 360px; display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+.eyebrow .bar { width: 22px; height: 2px; background: var(--accent); display: block; }
+.hud-brand h1 { margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px; line-height: 1.08; letter-spacing: -.02em; }
+.facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--line); padding-top: 14px; }
+.facts dt { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.facts dd { margin: 4px 0 0; font-size: 17px; font-weight: 600; }
+
+.control { display: flex; flex-direction: column; gap: 8px; }
+.control-label { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.seg { display: flex; gap: 4px; background: var(--ink-2); padding: 4px; border-radius: 999px; }
+.seg button {
+    flex: 1; min-height: 44px; border: 0; border-radius: 999px; background: transparent;
+    color: var(--cream); font: 500 13px Inter, sans-serif; cursor: pointer;
+}
+.seg button:hover { background: #2a2e33; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #1a1410; font-weight: 600; }
+.seg button:focus-visible, .agent-row:focus-visible, .primary:focus-visible, .icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- panel tim ---- */
+.hud-team { right: 20px; top: 20px; width: 320px; max-height: calc(100vh - 40px); overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.hud-team h2, .hud-agent h2 { margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; }
+.agent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.agent-row {
+    width: 100%; min-height: 48px; display: grid; grid-template-columns: 14px 1fr; grid-template-rows: auto auto;
+    column-gap: 12px; align-items: center; text-align: left; padding: 8px 10px;
+    background: transparent; border: 0; border-radius: 10px; color: var(--cream); font: 14px Inter, sans-serif; cursor: pointer;
+}
+.agent-row:hover { background: #24282d; }
+.agent-row.active { background: #2c2a26; box-shadow: inset 0 0 0 1px var(--accent); }
+.agent-row .dot { grid-row: span 2; }
+.agent-row .where { font-size: 12.5px; color: var(--muted); }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.dot.lg { width: 18px; height: 18px; }
+
+.palette summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); padding: 8px 0; }
+.palette ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+.palette li { display: flex; align-items: center; gap: 10px; }
+.palette small { color: var(--muted); margin-left: auto; font-size: 12px; text-align: right; }
+.sw { width: 22px; height: 22px; border-radius: 6px; display: inline-block; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+
+/* ---- panel agent ---- */
+.hud-team.collapsed ~ .hud-agent { right: 20px; }
+.hud-agent { right: 360px; bottom: 20px; width: 360px; max-height: calc(100vh - 40px); overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.hud-agent[hidden] { display: none; }
+.hud-agent header { display: flex; align-items: center; gap: 12px; }
+.hud-agent header p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.icon { margin-left: auto; width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--cream); cursor: pointer; display: grid; place-items: center; }
+.icon:hover { background: #2a2e33; }
+#agent-form { display: flex; flex-direction: column; gap: 10px; }
+#agent-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+#agent-form select, #agent-form input {
+    min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--ink-2); color: var(--cream); font: 15px Inter, sans-serif; text-transform: none; letter-spacing: 0;
+}
+.primary { min-height: 44px; border: 0; border-radius: 10px; background: var(--accent); color: #1a1410; font: 600 15px Inter, sans-serif; cursor: pointer; }
+.primary:hover { background: #d8ad80; }
+.msg { margin: 0; min-height: 18px; font-size: 13px; color: var(--muted); }
+.msg.error { color: #f1a08a; }
+
+/* ---- tab Tugas / Job desk ---- */
+.tabs { display: flex; gap: 4px; background: var(--ink-2); padding: 4px; border-radius: 999px; }
+.tabs [role="tab"] { flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: transparent; color: var(--cream); font: 500 14px Inter, sans-serif; cursor: pointer; }
+.tabs [role="tab"]:hover { background: #2a2e33; }
+.tabs [role="tab"][aria-selected="true"] { background: var(--accent); color: #1a1410; font-weight: 600; }
+.tabs [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[role="tabpanel"][hidden] { display: none; }
+
+.job { display: flex; flex-direction: column; gap: 8px; }
+.job h3 { margin: 10px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.job-summary { margin: 0; font-size: 14px; line-height: 1.5; color: var(--cream); }
+.job-list { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 5px; font-size: 13.5px; line-height: 1.45; color: #ddd7cc; }
+.job-list.no { list-style: none; padding-left: 0; }
+.job-list.no li { position: relative; padding-left: 20px; }
+.job-list.no li::before { content: ''; position: absolute; left: 2px; top: 7px; width: 10px; height: 2px; background: #f1a08a; transform: rotate(45deg); }
+.job-list.no li::after { content: ''; position: absolute; left: 2px; top: 7px; width: 10px; height: 2px; background: #f1a08a; transform: rotate(-45deg); }
+.job-list.handoff strong { color: var(--cream); }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: #2a2e33; color: var(--cream); }
+.rules ol { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; color: #ddd7cc; }
+
+.hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); margin: 0; padding: 8px 16px; border-radius: 999px; background: var(--panel); font-size: 13px; color: var(--muted); z-index: 4; }
+
+/* ---- label 3D ---- */
+.agent-label {
+    display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+    background: rgba(18, 20, 22, 0.88); color: var(--cream); font: 500 12px Inter, sans-serif; white-space: nowrap;
+    cursor: pointer; pointer-events: auto; transform: translateY(-4px);
+}
+.agent-label .nm { font-weight: 600; }
+.agent-label .rl { color: var(--muted); }
+/* Ringkas secara default (nama saja); detail muncul saat hover / terpilih */
+.agent-label .rl, .agent-label .st { display: none; }
+.agent-label:hover .rl, .agent-label:hover .st,
+.agent-label.selected .rl, .agent-label.selected .st { display: inline; }
+.agent-label:hover, .agent-label.selected { z-index: 10; position: relative; }
+.walls-full .agent-label, .walls-full .room-label { visibility: hidden; }
+.agent-label .st { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #2a2e33; }
+.agent-label .st-working { background: #24406f; }
+.agent-label .st-meeting { background: #4a3a72; }
+.agent-label .st-break { background: #6e4c25; }
+.agent-label.selected { box-shadow: 0 0 0 2px var(--accent); }
+.agent-label.offline { opacity: .55; }
+.room-label {
+    padding: 4px 10px; border-radius: 6px; background: rgba(27, 28, 30, 0.82);
+    color: var(--cream); font: 600 12px Inter, sans-serif; pointer-events: none; white-space: nowrap;
+}
+
+/* ---- layar kecil ---- */
+@media (max-width: 900px) {
+    .hud-brand { width: auto; right: 20px; padding: 16px; }
+    .hud-brand h1 { font-size: 20px; }
+    .hud-team { top: auto; bottom: 20px; left: 20px; right: 20px; width: auto; max-height: 34vh; }
+    .hud-agent { left: 20px; right: 20px; width: auto; bottom: calc(34vh + 36px); }
+    .facts { display: none; }
+    .hint { display: none; }
+    .hud-brand.collapsed { right: auto; }
+    .hud-team.collapsed { left: auto; }
+}
