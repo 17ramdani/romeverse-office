@@ -202,7 +202,24 @@ URL rewrite → `laravel5`; PHP 8.3; SSL → Let's Encrypt (setelah DNS mengarah
 
 **Update berikutnya:** push dari laptop, lalu di VPS: `cd /www/wwwroot/romeverse.space && bash deploy.sh`.
 
-## 10. Langkah berikutnya yang wajar
+## 10. Hermes (skill romeverse-office)
+
+```
+Rome ──Telegram──► Hermes ──skill romeverse-office──► scripts/office.sh ──HTTPS lokal──► /api (token)
+```
+
+- `hermes/skills/romeverse-office/SKILL.md` — instruksi untuk Hermes: baca job desk, pilih jenis tugas,
+  tugaskan agent, tangani penolakan 422.
+- `hermes/skills/romeverse-office/scripts/office.sh` — perintah `agents`, `jobdesk`, `assign`, `status`,
+  `move`, `done`. Token dibaca dari env `ROMEVERSE_OFFICE_TOKEN`, tidak pernah dicetak.
+- `hermes/install-skill.sh` — (root) salin skill ke `~hermes/.hermes/skills/romeverse/`, isi token dari
+  `.env` Laravel ke `~hermes/.hermes/.env`, lalu uji koneksi.
+
+```bash
+cd /www/wwwroot/romeverse.space && git pull && bash hermes/install-skill.sh
+```
+
+## 11. Langkah berikutnya yang wajar
 
 1. Deploy ke VPS (Nginx + PHP-FPM), set `OFFICE_API_TOKEN`, sambungkan Hermes ke endpoint PATCH.
 2. Ganti polling dengan Laravel Reverb (WebSocket) bila agent bergerak sangat sering.
