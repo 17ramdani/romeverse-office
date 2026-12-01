@@ -22,6 +22,15 @@ return [
     // Token untuk Hermes / agent eksternal yang mengubah posisi & status agent.
     'api_token' => env('OFFICE_API_TOKEN'),
 
+    // Domain monitoring HQ (login Rome). Lokal: hq.localhost
+    'hq_domain' => env('HQ_DOMAIN', 'hq.romeverse.space'),
+
+    // Bot Telegram HQ (terpisah dari bot Hermes).
+    'telegram' => [
+        'token' => env('TELEGRAM_BOT_TOKEN'),
+        'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+    ],
+
     'timezone' => 'Asia/Jakarta',
 
     // Mode malam 18:00–06:00 WIB (papan "Aerial Malam").
@@ -144,7 +153,7 @@ return [
         ]],
     ],
 
-    'statuses' => ['working', 'meeting', 'break', 'idle', 'offline'],
+    'statuses' => ['working', 'meeting', 'break', 'idle', 'offline', 'quota'],
 
     /*
      | Lanskap (papan Denah, "Lanskap"): kolam pantul barat daya, dek kayu

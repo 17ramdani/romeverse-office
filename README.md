@@ -155,8 +155,8 @@ Setelah mengubah `config/jobdesk.php`: `php artisan db:seed --class=OfficeSeeder
 
 - **Pencahayaan**: Siang · Malam · Auto WIB (tersimpan di browser)
 - **Dinding**: Potongan 1,15 m (lihat interior) · Utuh + atap
-- Klik agent (di scene atau di daftar Tim) → tab **Tugas**: pilih ruang, status, jenis tugas → **Simpan & pindahkan**;
-  tab **Job desk**: tanggung jawab, larangan, KPI agent itu
+- Kantor 3D di romeverse.space **publik tanpa login dan hanya untuk dilihat**. Klik agent → tab **Status** (ruang, status,
+  jenis tugas, isi tugas) dan tab **Job desk**. Semua kendali ada di HQ (bagian 12).
 - Tombol − / + di tiap panel (atau tombol H) untuk menyembunyikan dan menampilkan panel
 - Scroll untuk zoom sampai dekat (2,5 m) agar wajah agent terlihat
 
@@ -175,7 +175,7 @@ Laptop (Windows) ──git push──► GitHub (repo private) ──git pull─
                                                               Hermes (localhost) ──► /api
 ```
 
-Halaman `/` dan panel "Simpan & pindahkan" dikunci login (HTTP Basic). Buat akun: `php artisan office:admin`.
+Halaman `/` (kantor 3D) publik dan hanya untuk dilihat. Login hanya di HQ (`hq.romeverse.space`); buat akun: `php artisan office:admin`.
 API `/api/*` untuk Hermes memakai `OFFICE_API_TOKEN`.
 
 **Pertama kali (via SSH sebagai root):**
@@ -219,8 +219,59 @@ Rome ──Telegram──► Hermes ──skill romeverse-office──► script
 cd /www/wwwroot/romeverse.space && git pull && bash hermes/install-skill.sh
 ```
 
-## 11. Langkah berikutnya yang wajar
+## 11. Langkah berikutnya
 
-1. Deploy ke VPS (Nginx + PHP-FPM), set `OFFICE_API_TOKEN`, sambungkan Hermes ke endpoint PATCH.
-2. Ganti polling dengan Laravel Reverb (WebSocket) bila agent bergerak sangat sering.
-3. Sambungkan Hermes: ambil `system_prompt` tiap agent dan beri Hermes hak akses minimal per agent.
+Fase 2: runner Claude Code (`claude -p`) di VPS yang memakai API runner HQ (bagian 12). Fase 3: tim penuh + antrean kuota + preview hasil.
+
+## 12. HQ — hq.romeverse.space (Fase 1)
+
+Pusat kendali khusus Rome (login), satu project Laravel dengan kantor 3D (database & agent yang sama).
+
+```
+Rome ──perintah──▶ HQ / Telegram ──▶ Peter menyusun rencana ──▶ Rome setujui ──▶ tugas antre
+                                                                              │ satu per satu
+runner (Fase 2) ◀── GET /api/hq/queue/next ◀──────────────────────────────────┘
+runner ──start/log/finish/quota-wait──▶ HQ ──▶ kantor 3D bergerak + Telegram + laporan
+```
+
+**Halaman**: Dashboard (live tiap 4 dtk) · Perintah · Rencana (Setujui / Minta ubah / Tolak) · Papan tugas ·
+Detail tugas (log proses, file, hasil tes Natt, Hentikan / Ulangi) · Laporan harian & per proyek · Agent (kinerja + job desk) ·
+Pengaturan (Telegram, token API, akun).
+
+**.env**
+
+```
+HQ_DOMAIN=hq.romeverse.space        # lokal: hq.localhost
+TELEGRAM_BOT_TOKEN=                 # bot BARU dari @BotFather (bukan bot Hermes)
+TELEGRAM_WEBHOOK_SECRET=            # string acak panjang, mis. hasil: openssl rand -hex 24
+```
+
+**Perintah artisan**
+
+| Perintah | Fungsi |
+|---|---|
+| `php artisan office:admin email@…` | buat/ubah akun login HQ |
+| `php artisan hq:telegram-webhook` | daftarkan webhook bot (`--remove` untuk hapus) |
+| `php artisan hq:plan {id} --demo` | isi rencana contoh (uji coba sebelum runner ada) |
+| `php artisan hq:daily-report` | ringkasan harian + Telegram (terjadwal 23:00 WIB) |
+
+Jadwal butuh cron: `* * * * * cd /www/wwwroot/romeverse.space && php artisan schedule:run >> /dev/null 2>&1`
+
+**Telegram**: `/status`, `/setuju 42`, `/tolak 42 alasan`, `/stop 17`, `/help`, teks biasa = perintah baru.
+Bot hanya menjawab chat yang sudah dipasangkan lewat Pengaturan → Pasangkan Telegram (`/start KODE`, berlaku 15 menit).
+
+**API runner** (Bearer `OFFICE_API_TOKEN` atau token dari Pengaturan):
+
+| Method | Endpoint | Isi |
+|---|---|---|
+| GET | `/api/hq/commands/drafts` | perintah yang menunggu rencana Peter |
+| POST | `/api/hq/commands/{id}/plan` | `summary`, `features[]`, `estimate`, `estimate_tokens`, `steps[{agent, task_type, title, estimate_minutes}]` — dicek job desk |
+| GET | `/api/hq/queue/next` | tugas berikutnya (satu per satu, berurutan per perintah) |
+| POST | `/api/hq/tasks/{id}/start` | mulai; agent pindah ruang di kantor 3D |
+| POST | `/api/hq/tasks/{id}/log` | `kind` (think/read/write/run/ok/fail/info), `message` |
+| POST | `/api/hq/tasks/{id}/finish` | `status` done/failed, `summary`, `files[]`, `tests{passed,failed,failures[]}`, `tokens_in/out`, `result_url` |
+| POST | `/api/hq/tasks/{id}/quota-wait` | `resume_at` — status "Menunggu kuota", dilanjutkan setelah reset |
+| POST | `/api/hq/quota` | `session_pct`, `session_reset_at`, `weekly_pct`, `weekly_reset_at` (sisa %) |
+| POST | `/api/hq/reports` | `type` daily/project, `title`, `body`, `stats` |
+
+Keamanan: token bot, token API, dan password jangan pernah dikirim lewat chat atau screenshot. Isi tugas tampil publik di kantor 3D — jangan menulis rahasia di perintah.

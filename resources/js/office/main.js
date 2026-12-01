@@ -97,24 +97,6 @@ export function startOffice(root, data) {
         onSelect(slug) {
             select(slug, true);
         },
-        async onSave(slug, payload) {
-            const res = await fetch(`/office/agents/${slug}`, {
-                method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                },
-                body: JSON.stringify(payload),
-            });
-            const json = await res.json();
-            if (!res.ok) {
-                const first = json.errors ? Object.values(json.errors)[0]?.[0] : null;
-                throw new Error(first ?? json.message ?? 'Gagal menyimpan');
-            }
-            replaceAgent(json.agent);
-            return json.agent;
-        },
     });
 
     // Mode utuh: atap menutup interior, label disembunyikan (daftar tim tetap bisa dipakai).
@@ -262,10 +244,6 @@ function bindHud(root, data, handlers) {
 
     const list = $('#agent-list');
     const panel = $('#agent-panel');
-    const form = $('#agent-form');
-    const roomSel = form.elements.room;
-    const statusSel = form.elements.status;
-    const typeSel = form.elements.task_type;
     const agentName = (slug) => data.agents.find((a) => a.slug === slug)?.name ?? slug;
 
     // ---- tab Tugas / Job desk ----
@@ -309,14 +287,8 @@ function bindHud(root, data, handlers) {
         fillList($('#job-outputs'), job.outputs, esc);
         fillList($('#job-kpi'), job.kpi, esc);
         fillList($('#job-handoff'), job.handoff, (h) => `<strong>${esc(agentName(h.to))}</strong> · ${esc(h.when)}`);
-
-        // pilihan jenis tugas hanya yang ada di job desk agent ini
-        typeSel.innerHTML = '';
-        for (const k of job.task_types ?? Object.keys(data.task_types ?? {})) typeSel.add(new Option(data.task_types?.[k] ?? k, k));
     }
 
-    for (const r of data.rooms) roomSel.add(new Option(r.code ? `${r.code} · ${r.name}` : r.name, r.key));
-    for (const s of data.statuses) statusSel.add(new Option(STATUS_LABEL[s] ?? s, s));
 
     let current = null;
     $('#agent-close').addEventListener('click', () => {
@@ -324,26 +296,6 @@ function bindHud(root, data, handlers) {
         handlers.onSelect(null);
     });
 
-    form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (!current) return;
-        const msg = $('#agent-msg');
-        msg.textContent = 'Menyimpan…';
-        try {
-            const a = await handlers.onSave(current.slug, {
-                room: roomSel.value,
-                status: statusSel.value,
-                task: form.elements.task.value,
-                task_type: form.elements.task.value ? typeSel.value : null,
-            });
-            current = a;
-            msg.classList.remove('error');
-            msg.textContent = `${a.name} berjalan ke ${roomName(a.room)}.`;
-        } catch (err) {
-            msg.classList.add('error');
-            msg.textContent = err.message;
-        }
-    });
 
     function roomName(key) {
         return data.rooms.find((r) => r.key === key)?.name ?? key;
@@ -388,14 +340,10 @@ function bindHud(root, data, handlers) {
             $('#agent-role').textContent = a.job?.title ?? a.role;
             if (changed || !keepForm) renderJob(a);
             $('#agent-dot').style.background = a.color;
-            if (!keepForm || !form.contains(document.activeElement)) {
-                roomSel.value = a.room;
-                statusSel.value = a.status;
-                if (a.task_type) typeSel.value = a.task_type;
-                form.elements.task.value = a.task ?? '';
-                $('#agent-msg').classList.remove('error');
-                $('#agent-msg').textContent = '';
-            }
+            $('#fact-room').textContent = roomName(a.room);
+            $('#fact-status').textContent = STATUS_LABEL[a.status] ?? a.status;
+            $('#fact-type').textContent = a.task_type ? (data.task_types?.[a.task_type] ?? a.task_type) : '—';
+            $('#fact-task').textContent = a.task || 'Tidak ada tugas aktif';
         },
     };
 }

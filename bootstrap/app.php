@@ -13,7 +13,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Tamu diarahkan ke login HQ; yang sudah login ke dashboard HQ.
+        $middleware->redirectGuestsTo(fn () => route('hq.login'));
+        $middleware->redirectUsersTo(fn () => route('hq.dashboard'));
+        // Telegram mengirim POST tanpa token CSRF (diamankan dengan secret header).
+        $middleware->validateCsrfTokens(except: ['telegram/webhook']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

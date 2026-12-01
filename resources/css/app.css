@@ -150,6 +150,11 @@ html, body { margin: 0; height: 100%; background: var(--ink); color: var(--cream
 .agent-label .st-working { background: #24406f; }
 .agent-label .st-meeting { background: #4a3a72; }
 .agent-label .st-break { background: #6e4c25; }
+.agent-label .st-quota { background: #6b5a1e; }
+.agent-facts { margin: 0; display: grid; gap: 12px; }
+.agent-facts div { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.agent-facts dt { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.agent-facts dd { margin: 0; font-size: 15px; line-height: 1.45; }
 .agent-label.selected { box-shadow: 0 0 0 2px var(--accent); }
 .agent-label.offline { opacity: .55; }
 .room-label {

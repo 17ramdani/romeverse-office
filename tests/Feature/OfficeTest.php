@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Agent;
-use App\Models\User;
 use Database\Seeders\OfficeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -32,15 +31,14 @@ class OfficeTest extends TestCase
             ->assertJsonPath('agents.4.look.hair', 'ponytail');
     }
 
-    public function test_office_page_renders_for_admin(): void
+    public function test_public_office_renders_without_login(): void
     {
-        $this->withoutVite()->actingAs(User::factory()->create())->get('/')->assertOk()->assertSee('Romeverse');
+        $this->withoutVite()->get('/')->assertOk()->assertSee('Romeverse')->assertDontSee('Simpan &amp; pindahkan', false);
     }
 
-    public function test_office_page_requires_login(): void
+    public function test_public_office_cannot_move_agents(): void
     {
-        $this->withoutVite()->get('/')->assertUnauthorized();
-        $this->patchJson('/office/agents/peter', ['room' => 'meeting'])->assertUnauthorized();
+        $this->patchJson('/office/agents/peter', ['room' => 'meeting'])->assertNotFound();
     }
 
     public function test_hermes_needs_token(): void

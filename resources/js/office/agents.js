@@ -3,7 +3,7 @@ import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { BODY, buildCharacter } from './characters.js';
 
 const SPEED = 1.5; // m/detik
-const STATUS_LABEL = { working: 'Bekerja', meeting: 'Meeting', break: 'Istirahat', idle: 'Idle', offline: 'Offline' };
+const STATUS_LABEL = { working: 'Bekerja', meeting: 'Meeting', break: 'Istirahat', idle: 'Idle', offline: 'Offline', quota: 'Menunggu kuota' };
 
 const lerp = THREE.MathUtils.lerp;
 const damp = (cur, target, rate, dt) => lerp(cur, target, 1 - Math.exp(-rate * dt));

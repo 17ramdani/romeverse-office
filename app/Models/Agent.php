@@ -31,6 +31,23 @@ class Agent extends Model
         return $this->belongsTo(Room::class);
     }
 
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+
+    /** Tugas HQ yang sedang dikerjakan / dijeda, kalau ada. */
+    public function currentTask(): ?Task
+    {
+        return $this->tasks()->with('command')->whereIn('status', ['running', 'quota_wait'])->latest('updated_at')->first();
+    }
+
+    public function tokensSince(\DateTimeInterface $from): int
+    {
+        return (int) TokenUsage::where('agent_id', $this->id)->where('created_at', '>=', $from)
+            ->selectRaw('COALESCE(SUM(tokens_in + tokens_out), 0) as t')->value('t');
+    }
+
     public function activities(): HasMany
     {
         return $this->hasMany(AgentActivity::class)->latest();

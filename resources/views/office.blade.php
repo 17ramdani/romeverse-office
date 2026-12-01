@@ -94,19 +94,18 @@
             </button>
         </header>
         <div class="tabs" role="tablist" aria-label="Detail agent">
-            <button type="button" role="tab" id="tab-task" aria-controls="pane-task" aria-selected="true">Tugas</button>
+            <button type="button" role="tab" id="tab-task" aria-controls="pane-task" aria-selected="true">Status</button>
             <button type="button" role="tab" id="tab-job" aria-controls="pane-job" aria-selected="false" tabindex="-1">Job desk</button>
         </div>
 
         <div id="pane-task" role="tabpanel" aria-labelledby="tab-task">
-            <form id="agent-form">
-                <label>Ruang <select name="room"></select></label>
-                <label>Status <select name="status"></select></label>
-                <label>Jenis tugas <select name="task_type"></select></label>
-                <label>Tugas <input name="task" type="text" maxlength="255" placeholder="Sedang mengerjakan…"></label>
-                <button type="submit" class="primary">Simpan &amp; pindahkan</button>
-                <p id="agent-msg" class="msg" aria-live="polite"></p>
-            </form>
+            <dl class="agent-facts">
+                <div><dt>Ruang</dt><dd id="fact-room">—</dd></div>
+                <div><dt>Status</dt><dd id="fact-status">—</dd></div>
+                <div><dt>Jenis tugas</dt><dd id="fact-type">—</dd></div>
+                <div><dt>Tugas</dt><dd id="fact-task">—</dd></div>
+            </dl>
+            <p class="msg">Tugas diberikan oleh Rome dari HQ. Halaman ini hanya untuk dilihat.</p>
         </div>
 
         <div id="pane-job" role="tabpanel" aria-labelledby="tab-job" class="job" hidden>
@@ -128,7 +127,7 @@
         </div>
     </section>
 
-    <p class="hint">Seret untuk memutar · scroll untuk zoom · klik agent untuk memindahkan · H sembunyikan panel</p>
+    <p class="hint">Seret untuk memutar · scroll untuk zoom · klik agent untuk melihat detail · H sembunyikan panel</p>
 </main>
 </body>
 </html>

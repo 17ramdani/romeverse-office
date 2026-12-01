@@ -1,8 +1,7 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+// Laporan harian HQ ke Telegram, setiap 23:00 WIB.
+// Butuh cron di server: * * * * * cd /www/wwwroot/romeverse.space && php artisan schedule:run >> /dev/null 2>&1
+Schedule::command('hq:daily-report')->dailyAt('23:00')->timezone('Asia/Jakarta');
