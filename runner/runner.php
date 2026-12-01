@@ -161,12 +161,15 @@ function resumeAt(string $text): string
  */
 function claude(array $args, string $cwd, callable $onEvent, int $timeoutSec): array
 {
-    $cmd = array_merge([cfg('CLAUDE_BIN'), '-p'], $args);
+    // --strict-mcp-config: abaikan semua MCP server yang tersimpan; agent hanya punya alat bawaan.
+    $cmd = array_merge([cfg('CLAUDE_BIN'), '-p'], $args, ['--strict-mcp-config']);
     if (cfg('CLAUDE_MODEL') !== '') {
         $cmd[] = '--model';
         $cmd[] = cfg('CLAUDE_MODEL');
     }
-    $proc = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd);
+    $env = getenv() + ['ENABLE_CLAUDEAI_MCP_SERVERS' => 'false', 'DISABLE_AUTOUPDATER' => '1'];
+    $env['ENABLE_CLAUDEAI_MCP_SERVERS'] = 'false'; // konektor claude.ai (Gmail, dll.) tidak boleh dipakai agent
+    $proc = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd, $env);
     if (! is_resource($proc)) {
         return [null, false, 127, 'claude tidak bisa dijalankan'];
     }

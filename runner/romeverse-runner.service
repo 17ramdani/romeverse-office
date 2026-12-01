@@ -9,6 +9,10 @@ Group=agent
 WorkingDirectory=/home/agent/runner
 Environment=HOME=/home/agent
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# Agent tidak boleh memakai konektor akun claude.ai (Gmail, Calendar, dll.).
+Environment=ENABLE_CLAUDEAI_MCP_SERVERS=false
+# Update Claude Code dilakukan manual oleh root (npm install -g @anthropic-ai/claude-code).
+Environment=DISABLE_AUTOUPDATER=1
 ExecStart=/www/server/php/84/bin/php -d disable_functions= /home/agent/runner/runner.php
 Restart=always
 RestartSec=20
