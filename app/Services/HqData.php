@@ -46,7 +46,7 @@ class HqData
 
         return [
             'greeting' => match (true) {
-                $now->hour < 11 => 'Selamat pagi', $now->hour < 15 => 'Selamat siang', $now->hour < 18 => 'Selamat sore', default => 'Selamat malam',
+                $now->hour < 4 => 'Selamat malam', $now->hour < 11 => 'Selamat pagi', $now->hour < 15 => 'Selamat siang', $now->hour < 18 => 'Selamat sore', default => 'Selamat malam',
             },
             'dateLabel' => $now->locale('id')->translatedFormat('l, j F').' · '.$now->format('H:i').' WIB',
             'agents' => $agents,

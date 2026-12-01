@@ -18,6 +18,8 @@ Route::middleware(OfficeApiToken::class)->group(function () {
 
     // Runner agent (Fase 2: Claude Code) — perintah, rencana, tugas, kuota, laporan.
     Route::prefix('hq')->group(function () {
+        Route::post('/runner/boot', [RunnerController::class, 'boot']);
+        Route::get('/tasks/{task}', [RunnerController::class, 'status']);
         Route::get('/commands/drafts', [RunnerController::class, 'drafts']);
         Route::post('/commands/{command}/plan', [RunnerController::class, 'plan']);
         Route::get('/queue/next', [RunnerController::class, 'next']);

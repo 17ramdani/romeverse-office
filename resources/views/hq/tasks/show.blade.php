@@ -26,6 +26,9 @@
 
     <div class="cols">
         <div class="col-main">
+            @if ($task->brief)
+                <section class="card stack"><span class="eyebrow">Instruksi dari Peter</span><p style="margin: 0; white-space: pre-line">{{ $task->brief }}</p></section>
+            @endif
             <section class="card stack">
                 <div class="row-between"><h2 class="h2">Log proses</h2><span class="muted" style="font-size: 12px" data-log-state>{{ $task->isActive() ? 'auto-scroll aktif' : 'selesai' }}</span></div>
                 <div class="log" data-task-log="{{ route('hq.tasks.live', $task) }}" data-running="{{ $task->isActive() ? 1 : 0 }}">@include('hq.partials.task-log')</div>

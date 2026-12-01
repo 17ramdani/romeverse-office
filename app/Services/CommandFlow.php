@@ -45,6 +45,8 @@ class CommandFlow
         $title = Str::limit($first !== '' ? $first : $body, 70, '…');
 
         $command = Command::create(['title' => $title, 'body' => $body, 'status' => 'draft', 'source' => $source]);
+        $slug = Str::slug(Str::limit($first !== '' ? $first : $body, 40, ''));
+        $command->update(['slug' => $command->id.'-'.($slug !== '' ? $slug : 'proyek')]);
 
         Feed::log('rome', "memberi perintah: “{$title}” — Peter menyusun rencana", ['source' => $source, 'command_id' => $command->id]);
         $this->agent('peter', ['room' => 'meeting', 'status' => 'meeting', 'task' => "Menyusun rencana: {$title}", 'task_type' => 'planning'], $source);
@@ -52,7 +54,7 @@ class CommandFlow
         return $command;
     }
 
-    /** Peter (runner) mengirim rencana. $data: summary, features[], estimate, estimate_tokens, steps[{agent,task_type,title,estimate_minutes}] */
+    /** Peter (runner) mengirim rencana. $data: summary, project_type, features[], estimate, estimate_tokens, steps[{agent,task_type,title,detail,estimate_minutes}] */
     public function storePlan(Command $command, array $data, string $source = 'api'): Command
     {
         if (! in_array($command->status, ['draft', 'waiting'], true)) {
@@ -72,6 +74,7 @@ class CommandFlow
                 'agent' => $agent->slug,
                 'task_type' => $s['task_type'],
                 'title' => Str::limit($s['title'] ?? 'Tugas', 120, '…'),
+                'detail' => isset($s['detail']) ? Str::limit((string) $s['detail'], 2000, '…') : null,
                 'estimate_minutes' => isset($s['estimate_minutes']) ? (int) $s['estimate_minutes'] : null,
             ];
         }
@@ -89,13 +92,17 @@ class CommandFlow
                 'estimate_tokens' => $data['estimate_tokens'] ?? null,
                 'status' => 'pending',
             ]);
-            $command->update(['status' => 'waiting', 'feedback' => null]);
+            $type = $data['project_type'] ?? $command->project_type ?? 'static';
+            $command->update([
+                'status' => 'waiting', 'feedback' => null,
+                'project_type' => array_key_exists($type, Command::PROJECT_TYPES) ? $type : 'static',
+            ]);
 
             Feed::log('peter', "mengirim rencana “{$command->title}” untuk disetujui", ['source' => $source, 'command_id' => $command->id]);
             $this->agent('peter', ['room' => 'work', 'status' => 'idle', 'task' => "Menunggu persetujuan: {$command->title}", 'task_type' => 'planning'], $source);
 
             $lines = collect($steps)->map(fn ($s, $i) => ($i + 1).'. '.ucfirst($s['agent']).' — '.$s['title'])->join("\n");
-            $this->telegram->notify('plan', "📋 Rencana dari Peter #{$command->id}\n<b>".e($command->title)."</b>\n\n".e($plan->summary)."\n\n".e($lines)
+            $this->telegram->notify('plan', "📋 Rencana dari Peter #{$command->id}\n<b>".e($command->title)."</b> · ".Command::PROJECT_TYPES[$command->project_type]."\n\n".e($plan->summary)."\n\n".e($lines)
                 .($plan->estimate ? "\n\nPerkiraan kuota: ".e($plan->estimate) : '')
                 ."\n\nBalas /setuju {$command->id} atau /tolak {$command->id}");
 
@@ -112,7 +119,10 @@ class CommandFlow
 
         return DB::transaction(function () use ($command, $plan, $source) {
             $plan->update(['status' => 'approved']);
-            $command->update(['status' => 'working', 'approved_at' => now(), 'feedback' => null]);
+            $command->update([
+                'status' => 'working', 'approved_at' => now(), 'feedback' => null,
+                'preview_url' => config('office.preview_url').'/'.$command->slug.'/',
+            ]);
 
             foreach ($plan->steps as $i => $s) {
                 $command->tasks()->create([
@@ -120,6 +130,7 @@ class CommandFlow
                     'agent_id' => Agent::where('slug', $s['agent'])->value('id'),
                     'position' => $i + 1,
                     'title' => $s['title'],
+                    'brief' => $s['detail'] ?? null,
                     'task_type' => $s['task_type'],
                     'estimate_minutes' => $s['estimate_minutes'] ?? null,
                     'status' => 'queued',
@@ -302,6 +313,12 @@ class CommandFlow
             }
 
             Feed::log($agent->slug, "selesai: {$task->title}", ['source' => $source, 'command_id' => $command->id, 'task_id' => $task->id]);
+
+            // Tes Natt gagal → tugas perbaikan untuk developer terakhir + tes ulang (maks. 2 putaran).
+            $failed = (int) ($data['tests']['failed'] ?? 0);
+            if (in_array($task->task_type, Hq::QA_TYPES, true) && $failed > 0) {
+                $this->queueFixRound($task, $failed, $data['tests']['failures'] ?? [], $source);
+            }
             // Selesai satu tugas → istirahat sejenak di pantry/lounge (terlihat di kantor 3D).
             $this->agent($agent->slug, ['room' => $task->id % 2 ? 'pantry' : 'lounge', 'task' => null], $source);
 
@@ -352,9 +369,42 @@ class CommandFlow
 
         Feed::log('peter', "melaporkan “{$command->title}” selesai", ['source' => $source, 'command_id' => $command->id]);
         $this->agent('peter', ['room' => 'work', 'status' => 'idle', 'task' => null], $source);
-        $preview = $tasks->pluck('result_url')->filter()->last();
+        $preview = $command->preview_url ?: $tasks->pluck('result_url')->filter()->last();
         $this->telegram->notify('done', "✅ Selesai #{$command->id}: <b>".e($command->title)."</b>\n{$tasks->count()} tugas · {$duration} · ".Hq::tokens($tokens).' token'
             .($preview ? "\nPreview: ".e($preview) : ''));
+    }
+
+    private function queueFixRound(Task $qa, int $failed, array $failures, string $source): void
+    {
+        $command = $qa->command;
+        $list = collect($failures)->take(15)->map(fn ($f) => "- {$f}")->join("\n");
+        if ($command->fix_rounds >= 2) {
+            Feed::log('natt', "masih ada {$failed} tes gagal setelah 2 putaran perbaikan — perlu keputusan Rome", ['source' => $source, 'command_id' => $command->id, 'task_id' => $qa->id]);
+            $this->telegram->notify('fail', "⚠️ #{$command->id} ".e($command->title).": masih {$failed} tes gagal setelah 2 putaran perbaikan.\nCek HQ untuk Ulangi atau terima apa adanya.");
+
+            return;
+        }
+
+        $dev = $command->tasks()->with('agent')->where('position', '<', $qa->position)
+            ->whereNotIn('task_type', Hq::QA_TYPES)->whereHas('agent', fn ($q) => $q->whereNotIn('slug', ['peter', 'natt']))
+            ->reorder()->orderByDesc('position')->first();
+        if (! $dev) {
+            return;
+        }
+
+        $pos = (int) $command->tasks()->max('position');
+        $command->tasks()->create([
+            'plan_id' => $qa->plan_id, 'agent_id' => $dev->agent_id, 'position' => $pos + 1, 'status' => 'queued',
+            'title' => "Perbaiki {$failed} tes gagal", 'task_type' => $dev->task_type,
+            'brief' => "Natt menemukan {$failed} tes gagal. Perbaiki penyebabnya tanpa merusak fitur lain:\n{$list}",
+        ]);
+        $command->tasks()->create([
+            'plan_id' => $qa->plan_id, 'agent_id' => $qa->agent_id, 'position' => $pos + 2, 'status' => 'queued',
+            'title' => 'Tes ulang setelah perbaikan', 'task_type' => $qa->task_type,
+            'brief' => "Ulangi semua tes, pastikan yang sebelumnya gagal sudah lulus:\n{$list}",
+        ]);
+        $command->update(['fix_rounds' => $command->fix_rounds + 1, 'status' => 'working']);
+        Feed::log('natt', "mengembalikan {$failed} tes gagal ke {$dev->agent->name} (putaran {$command->fix_rounds})", ['source' => $source, 'command_id' => $command->id, 'task_id' => $qa->id]);
     }
 
     private function agent(string $slug, array $data, string $source): void

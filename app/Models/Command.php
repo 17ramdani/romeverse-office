@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Command extends Model
 {
-    protected $fillable = ['title', 'body', 'status', 'source', 'feedback', 'approved_at', 'finished_at'];
+    protected $fillable = ['title', 'slug', 'project_type', 'preview_url', 'fix_rounds', 'body', 'status', 'source', 'feedback', 'approved_at', 'finished_at'];
+
+    public const PROJECT_TYPES = ['static' => 'Web statis', 'php' => 'PHP + SQLite'];
 
     protected function casts(): array
     {

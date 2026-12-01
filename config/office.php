@@ -25,6 +25,9 @@ return [
     // Domain monitoring HQ (login Rome). Lokal: hq.localhost
     'hq_domain' => env('HQ_DOMAIN', 'hq.romeverse.space'),
 
+    // Fase 2: hasil kerja agent dibuka di <preview_url>/<nomor-nama>/ (folder /home/agent/projects/<nomor-nama>).
+    'preview_url' => rtrim((string) env('PREVIEW_URL', 'https://preview.romeverse.space'), '/'),
+
     // Bot Telegram HQ (terpisah dari bot Hermes).
     'telegram' => [
         'token' => env('TELEGRAM_BOT_TOKEN'),

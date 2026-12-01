@@ -1,0 +1,20 @@
+[Unit]
+Description=Romeverse HQ runner (agent Claude Code)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=agent
+Group=agent
+WorkingDirectory=/home/agent/runner
+Environment=HOME=/home/agent
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/www/server/php/84/bin/php -d disable_functions= /home/agent/runner/runner.php
+Restart=always
+RestartSec=20
+# Hanya boleh menulis di folder rumah agent.
+ProtectSystem=full
+ReadWritePaths=/home/agent
+
+[Install]
+WantedBy=multi-user.target

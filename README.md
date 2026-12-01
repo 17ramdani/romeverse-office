@@ -275,3 +275,37 @@ Bot hanya menjawab chat yang sudah dipasangkan lewat Pengaturan → Pasangkan Te
 | POST | `/api/hq/reports` | `type` daily/project, `title`, `body`, `stats` |
 
 Keamanan: token bot, token API, dan password jangan pernah dikirim lewat chat atau screenshot. Isi tugas tampil publik di kantor 3D — jangan menulis rahasia di perintah.
+
+## 13. Runner agent — Fase 2 (agent benar-benar bekerja)
+
+```
+HQ (antrean) ◀──API + token──▶ runner.php (user Linux "agent", systemd)
+                                   │ claude -p …  (Claude Code, login akun Claude Pro)
+                                   ▼
+                         /home/agent/projects/<nomor-nama>/   (git, satu commit per tugas)
+                                   │
+                         https://preview.romeverse.space/<nomor-nama>/
+```
+
+- **Peter** menyusun rencana otomatis (`claude -p --json-schema`): jenis proyek `static` (HTML/CSS/JS) atau `php`
+  (PHP 8 + SQLite di `data/app.sqlite`), langkah per agent + instruksi detail. HQ tetap memeriksa job desk.
+- **Agent** mengerjakan tugas satu per satu di folder proyek dengan instruksi job desk-nya; setiap baca/tulis/perintah
+  dikirim ke log HQ secara langsung. Hasil di-commit ke git proyek.
+- **Natt** menguji dan menulis `qa-report.json`. Tes gagal → tugas perbaikan otomatis untuk developer terakhir + tes
+  ulang (maks. 2 putaran).
+- **Kuota** habis (sinyal `rate_limit` dari Claude Code) → tugas "Menunggu kuota", dilanjutkan otomatis.
+  Persentase kuota di HQ hanya sinyal habis/pulih, bukan angka resmi.
+- **Keamanan**: runner dan PHP preview berjalan sebagai user `agent` (tanpa sudo, tidak bisa membaca `.env` HQ);
+  Claude Code hanya boleh mengedit di folder proyek dan menjalankan perintah yang diizinkan (`php`, `node`, `npm`, …).
+
+| File | Isi |
+|---|---|
+| `runner/runner.php` | Runner (1 file, tanpa Composer) |
+| `runner/runner.env.example` | Konfigurasi → `/home/agent/runner/runner.env` |
+| `runner/install.sh` | Pasang/perbarui: user agent, folder, systemd, PHP-FPM preview |
+| `runner/romeverse-runner.service` | Service runner |
+| `runner/php-fpm-agent.conf`, `runner/romeverse-preview-php.service` | PHP-FPM terpisah untuk preview |
+| `runner/nginx-preview.conf` | Potongan konfigurasi nginx untuk `preview.romeverse.space` |
+
+`.env` HQ: `PREVIEW_URL=https://preview.romeverse.space`. Log runner: `journalctl -u romeverse-runner -f`.
+Perbarui runner setelah `git pull`: `bash runner/install.sh`.

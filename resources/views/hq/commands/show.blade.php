@@ -12,9 +12,15 @@
     <div class="page-head">
         <div style="min-width: 0">
             <h1 class="title">{{ $command->title }}</h1>
-            <p class="sub">Dikirim {{ \App\Support\Hq::when($command->created_at) }} lewat <span class="chip-src">{{ $command->source }}</span> · {{ $command->note() }}</p>
+            <p class="sub">Dikirim {{ \App\Support\Hq::when($command->created_at) }} lewat <span class="chip-src">{{ $command->source }}</span> · {{ $command->note() }}
+                @if ($command->project_type) · {{ \App\Models\Command::PROJECT_TYPES[$command->project_type] ?? $command->project_type }}@endif</p>
         </div>
-        @include('hq.partials.badge', ['b' => $command->badge()])
+        <div class="chips" style="align-items: center">
+            @if ($command->preview_url && in_array($command->status, ['working', 'qa', 'done']))
+                <a class="btn btn-s {{ $command->status === 'done' ? 'btn-primary' : '' }}" href="{{ $command->preview_url }}" target="_blank" rel="noopener">Buka preview ↗</a>
+            @endif
+            @include('hq.partials.badge', ['b' => $command->badge()])
+        </div>
     </div>
 
     <div class="cols">
@@ -52,10 +58,22 @@
                             <span style="min-width: 0">
                                 @if ($t)<a class="t" href="{{ route('hq.tasks.show', $t) }}" style="color: var(--text); text-decoration: none">{{ $s['title'] }}</a>@else<span class="t">{{ $s['title'] }}</span>@endif
                                 <span class="muted" style="font-size: 13px">{{ $p['name'] }} · {{ $types[$s['task_type']] ?? $s['task_type'] }}</span>
+                                @if (! empty($s['detail']))<span style="display: block; font-size: 13px; margin-top: 4px">{{ \Illuminate\Support\Str::limit($s['detail'], 220) }}</span>@endif
                             </span>
                             <span style="text-align: right">
                                 @if ($t)@include('hq.partials.badge', ['b' => $t->badge()])@else<span class="muted mono" style="font-size: 12px">{{ ! empty($s['estimate_minutes']) ? '±'.$s['estimate_minutes'].' mnt' : '' }}</span>@endif
                             </span>
+                        </div>
+                    @endforeach
+                    @foreach ($command->tasks->where('position', '>', count($steps)) as $t)
+                        <div class="step">
+                            <span class="muted mono">{{ $t->position }}</span>
+                            @include('hq.partials.person', ['slug' => $t->agent->slug])
+                            <span style="min-width: 0">
+                                <a class="t" href="{{ route('hq.tasks.show', $t) }}" style="color: var(--text); text-decoration: none">{{ $t->title }}</a>
+                                <span class="muted" style="font-size: 13px">{{ $t->agent->name }} · putaran perbaikan</span>
+                            </span>
+                            <span style="text-align: right">@include('hq.partials.badge', ['b' => $t->badge()])</span>
                         </div>
                     @endforeach
                 </section>

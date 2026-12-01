@@ -27,10 +27,27 @@ class RunnerController extends Controller
 {
     public function __construct(private CommandFlow $flow) {}
 
+    /** Runner baru menyala: tugas yang tertinggal "Dikerjakan" (runner mati di tengah jalan) diantrekan ulang. */
+    public function boot(): JsonResponse
+    {
+        $stale = Task::where('status', 'running')->get();
+        foreach ($stale as $t) {
+            $t->update(['status' => 'queued']);
+            \App\Models\TaskLog::create(['task_id' => $t->id, 'kind' => 'info', 'message' => 'Runner dinyalakan ulang — tugas diantrekan lagi']);
+        }
+
+        return response()->json(['requeued' => $stale->pluck('id')]);
+    }
+
+    public function status(Task $task): JsonResponse
+    {
+        return response()->json(['task' => $task->only(['id', 'status'])]);
+    }
+
     public function drafts(): JsonResponse
     {
         $rows = Command::with('plans')->where('status', 'draft')->oldest()->get()->map(fn (Command $c) => [
-            'id' => $c->id, 'title' => $c->title, 'body' => $c->body, 'feedback' => $c->feedback,
+            'id' => $c->id, 'title' => $c->title, 'slug' => $c->slug, 'body' => $c->body, 'feedback' => $c->feedback,
             'previous_plan' => $c->plans->first()?->only(['summary', 'features', 'steps', 'feedback']),
         ]);
 
@@ -41,6 +58,7 @@ class RunnerController extends Controller
     {
         $data = $request->validate([
             'summary' => ['required', 'string', 'max:4000'],
+            'project_type' => ['nullable', 'in:static,php'],
             'features' => ['nullable', 'array'], 'features.*' => ['string', 'max:300'],
             'estimate' => ['nullable', 'string', 'max:80'],
             'estimate_tokens' => ['nullable', 'integer', 'min:0'],
@@ -48,6 +66,7 @@ class RunnerController extends Controller
             'steps.*.agent' => ['required', 'string'],
             'steps.*.task_type' => ['required', 'string'],
             'steps.*.title' => ['required', 'string', 'max:200'],
+            'steps.*.detail' => ['nullable', 'string', 'max:4000'],
             'steps.*.estimate_minutes' => ['nullable', 'integer', 'min:1', 'max:600'],
         ]);
 
@@ -63,10 +82,22 @@ class RunnerController extends Controller
             return response()->json(['task' => null]);
         }
 
+        $c = $task->command;
+        $plan = $c->plan;
+
         return response()->json(['task' => [
-            'id' => $task->id, 'title' => $task->title, 'task_type' => $task->task_type, 'status' => $task->status,
+            'id' => $task->id, 'title' => $task->title, 'brief' => $task->brief, 'task_type' => $task->task_type,
+            'task_type_label' => $task->typeLabel(), 'status' => $task->status, 'position' => $task->position,
             'agent' => $task->agent->slug, 'estimate_minutes' => $task->estimate_minutes, 'attempts' => $task->attempts,
-            'command' => ['id' => $task->command->id, 'title' => $task->command->title, 'body' => $task->command->body],
+            'is_qa' => in_array($task->task_type, \App\Support\Hq::QA_TYPES, true),
+            'command' => [
+                'id' => $c->id, 'title' => $c->title, 'body' => $c->body, 'slug' => $c->slug,
+                'project_type' => $c->project_type ?? 'static', 'preview_url' => $c->preview_url,
+                'plan' => $plan ? ['summary' => $plan->summary, 'features' => $plan->features] : null,
+            ],
+            // Konteks: tugas sebelumnya di perintah ini (siapa mengerjakan apa, hasilnya).
+            'history' => $c->tasks()->with('agent')->where('id', '!=', $task->id)->where('position', '<', $task->position)->get()
+                ->map(fn (Task $t) => ['agent' => $t->agent->slug, 'title' => $t->title, 'status' => $t->status, 'summary' => $t->summary, 'tests' => $t->tests])->values(),
         ]]);
     }
 
@@ -79,6 +110,7 @@ class RunnerController extends Controller
 
     public function log(Request $request, Task $task): JsonResponse
     {
+        abort_unless($task->status === 'running', 409, 'Tugas tidak sedang dikerjakan.');
         $data = $request->validate(['kind' => ['required', 'string', 'max:16'], 'message' => ['required', 'string', 'max:4000']]);
         $log = $this->flow->log($task, $data['kind'], $data['message'], 'cli');
 
@@ -100,11 +132,14 @@ class RunnerController extends Controller
             'tokens_in' => ['nullable', 'integer', 'min:0'], 'tokens_out' => ['nullable', 'integer', 'min:0'],
         ]);
 
+        abort_unless($task->status === 'running', 409, 'Tugas tidak sedang dikerjakan (mungkin dihentikan Rome).');
+
         return response()->json(['task' => $this->flow->finishTask($task, $data, 'api')->only(['id', 'status'])]);
     }
 
     public function quotaWait(Request $request, Task $task): JsonResponse
     {
+        abort_unless($task->status === 'running', 409, 'Tugas tidak sedang dikerjakan.');
         $data = $request->validate(['resume_at' => ['nullable', 'date']]);
         $at = isset($data['resume_at']) ? Carbon::parse($data['resume_at']) : null;
 

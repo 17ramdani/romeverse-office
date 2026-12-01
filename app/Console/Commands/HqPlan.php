@@ -37,6 +37,7 @@ class HqPlan extends ArtisanCommand
         } else {
             $data = [
                 'summary' => "Rencana contoh untuk “{$command->title}”: Enzo menyiapkan data, Raul membuat API, Cafu membuat halaman, lalu Natt menguji.",
+                'project_type' => 'static',
                 'features' => ['Struktur data & migrasi', 'Endpoint API', 'Halaman interaktif', 'Tes end-to-end'],
                 'estimate' => '±1 sesi 5 jam',
                 'estimate_tokens' => 300000,
