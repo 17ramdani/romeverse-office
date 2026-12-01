@@ -60,6 +60,7 @@ class CommandFlow
         if (! in_array($command->status, ['draft', 'waiting'], true)) {
             throw ValidationException::withMessages(['command' => 'Rencana hanya bisa dikirim untuk perintah berstatus draf.']);
         }
+        $this->ensureSlug($command);
 
         $steps = [];
         foreach (array_values($data['steps'] ?? []) as $i => $s) {
@@ -104,7 +105,7 @@ class CommandFlow
             $lines = collect($steps)->map(fn ($s, $i) => ($i + 1).'. '.ucfirst($s['agent']).' — '.$s['title'])->join("\n");
             $this->telegram->notify('plan', "📋 Rencana dari Peter #{$command->id}\n<b>".e($command->title)."</b> · ".Command::PROJECT_TYPES[$command->project_type]."\n\n".e($plan->summary)."\n\n".e($lines)
                 .($plan->estimate ? "\n\nPerkiraan kuota: ".e($plan->estimate) : '')
-                ."\n\nBalas /setuju {$command->id} atau /tolak {$command->id}");
+                ."\n\nBalas <code>/setuju {$command->id}</code> atau <code>/tolak {$command->id} alasan</code> (ketuk untuk menyalin)");
 
             return $command->refresh();
         });
@@ -113,6 +114,7 @@ class CommandFlow
     public function approve(Command $command, string $source = 'web'): Command
     {
         $plan = $command->plan;
+        $this->ensureSlug($command);
         if ($command->status !== 'waiting' || ! $plan || $plan->status !== 'pending') {
             throw ValidationException::withMessages(['command' => 'Tidak ada rencana yang menunggu persetujuan.']);
         }
@@ -372,6 +374,15 @@ class CommandFlow
         $preview = $command->preview_url ?: $tasks->pluck('result_url')->filter()->last();
         $this->telegram->notify('done', "✅ Selesai #{$command->id}: <b>".e($command->title)."</b>\n{$tasks->count()} tugas · {$duration} · ".Hq::tokens($tokens).' token'
             .($preview ? "\nPreview: ".e($preview) : ''));
+    }
+
+    /** Perintah lama (sebelum Fase 2) belum punya slug → buat agar folder & link preview benar. */
+    private function ensureSlug(Command $command): void
+    {
+        if (! $command->slug) {
+            $slug = Str::slug(Str::limit($command->title, 40, ''));
+            $command->update(['slug' => $command->id.'-'.($slug !== '' ? $slug : 'proyek')]);
+        }
     }
 
     private function queueFixRound(Task $qa, int $failed, array $failures, string $source): void

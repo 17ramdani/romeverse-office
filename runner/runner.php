@@ -292,7 +292,7 @@ const PLAN_SCHEMA = [
         'summary' => ['type' => 'string', 'description' => 'Ringkasan rencana 1–3 kalimat, bahasa Indonesia'],
         'project_type' => ['type' => 'string', 'enum' => ['static', 'php']],
         'features' => ['type' => 'array', 'items' => ['type' => 'string']],
-        'estimate' => ['type' => 'string', 'description' => 'Perkiraan pemakaian kuota, mis. "±1 sesi 5 jam"'],
+        'estimate' => ['type' => 'string', 'maxLength' => 60, 'description' => 'Perkiraan pemakaian kuota, SINGKAT (maks. 60 karakter), mis. "±1 sesi 5 jam (ringan)"'],
         'estimate_tokens' => ['type' => 'integer'],
         'steps' => [
             'type' => 'array', 'minItems' => 1, 'maxItems' => 8,
@@ -366,6 +366,7 @@ TXT;
 
             return 'error';
         }
+        $plan['estimate'] = mb_substr((string) ($plan['estimate'] ?? ''), 0, 120);
         [$status, $body] = hq('POST', "/commands/{$c['id']}/plan", $plan);
         if ($status === 201) {
             say("Rencana #{$c['id']} terkirim — menunggu persetujuan Rome");

@@ -153,6 +153,10 @@ class HqTest extends TestCase
         $this->postJson('/telegram/webhook', $update('buatkan sesuatu', 999), ['X-Telegram-Bot-Api-Secret-Token' => 'hook-secret'])->assertOk();
         $this->assertSame(0, Command::count());
 
+        // pesan pendek ("okey") tidak jadi perintah
+        $this->postJson('/telegram/webhook', $update('okey'), ['X-Telegram-Bot-Api-Secret-Token' => 'hook-secret'])->assertOk();
+        $this->assertSame(0, Command::count());
+
         $this->postJson('/telegram/webhook', $update('Buatkan web kesehatan'), ['X-Telegram-Bot-Api-Secret-Token' => 'hook-secret'])->assertOk();
         $this->assertSame('telegram', Command::firstOrFail()->source);
         Http::assertSent(fn ($r) => str_contains($r->url(), 'api.telegram.org/botbot-test/sendMessage'));

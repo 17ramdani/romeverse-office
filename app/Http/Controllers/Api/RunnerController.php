@@ -60,7 +60,7 @@ class RunnerController extends Controller
             'summary' => ['required', 'string', 'max:4000'],
             'project_type' => ['nullable', 'in:static,php'],
             'features' => ['nullable', 'array'], 'features.*' => ['string', 'max:300'],
-            'estimate' => ['nullable', 'string', 'max:80'],
+            'estimate' => ['nullable', 'string', 'max:200'],
             'estimate_tokens' => ['nullable', 'integer', 'min:0'],
             'steps' => ['required', 'array', 'min:1', 'max:20'],
             'steps.*.agent' => ['required', 'string'],

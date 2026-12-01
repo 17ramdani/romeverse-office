@@ -132,7 +132,7 @@ class Telegram
         try {
             $reply = match ($cmd) {
                 '/status' => $this->statusText(),
-                '/setuju' => $this->withCommand($arg, fn (Command $c) => $flow->approve($c, 'telegram')
+                '/setuju' => $this->withCommand($arg, allowDefault: true, fn: fn (Command $c) => $flow->approve($c, 'telegram')
                     ? "✅ Rencana #{$c->id} “".e($c->title).'” disetujui — tim mulai bekerja.' : ''),
                 '/tolak' => $this->withCommand($arg, function (Command $c) use ($flow, $arg) {
                     $reason = trim(Str::after($arg, (string) $c->id)) ?: null;
@@ -142,7 +142,7 @@ class Telegram
                 }),
                 '/stop' => $this->withTask($arg, fn (Task $t) => $flow->stopTask($t, 'telegram')
                     ? "⏹ Tugas #{$t->id} “".e($t->title).'” dihentikan.' : ''),
-                '/help' => "Perintah:\n/status — status tim & kuota\n/setuju &lt;id&gt; — setujui rencana\n/tolak &lt;id&gt; [alasan] — tolak rencana\n/stop &lt;id&gt; — hentikan tugas",
+                '/help' => "Perintah:\n/status — status tim & kuota\n/setuju &lt;id&gt; — setujui rencana\n/tolak &lt;id&gt; [alasan] — tolak rencana\n/stop &lt;id&gt; — hentikan tugas\n/perintah &lt;teks&gt; — perintah baru (atau tulis langsung, min. 3 kata)",
                 default => $this->fromText($text),
             };
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -157,18 +157,33 @@ class Telegram
     /** Teks bebas (bukan /perintah) dianggap perintah baru untuk Peter. */
     private function fromText(string $text): string
     {
-        if (str_starts_with($text, '/')) {
+        if (preg_match('#^/perintah(?:@\w+)?\s+(.+)$#su', $text, $m)) {
+            $text = trim($m[1]);
+        } elseif (str_starts_with($text, '/')) {
             return 'Perintah tidak dikenal. Ketik /help.';
+        } elseif (str_word_count(preg_replace('/[^\pL\s]/u', ' ', $text)) < 3) {
+            // "ok", "oke", "siap", "makasih" → jangan jadi perintah (menghemat kuota Peter).
+            return 'Pesan terlalu pendek untuk jadi perintah. Tulis perintah lengkap (min. 3 kata), atau awali dengan /perintah.';
         }
         $c = app(CommandFlow::class)->create($text, 'telegram');
 
         return "📝 Perintah #{$c->id} diterima: “".e($c->title)."”.\nPeter menyusun rencana — kamu akan diminta menyetujuinya.";
     }
 
-    private function withCommand(string $arg, callable $fn): string
+    private function withCommand(string $arg, callable $fn, bool $allowDefault = false): string
     {
         $id = (int) Str::before(trim($arg), ' ');
         $c = $id ? Command::find($id) : null;
+
+        // "/setuju" tanpa nomor (mis. tap link di Telegram): pakai satu-satunya rencana yang menunggu.
+        if (! $id && $allowDefault) { // hanya /setuju — /tolak & /stop tetap wajib pakai nomor
+            $waiting = Command::where('status', 'waiting')->get();
+            if ($waiting->count() === 1) {
+                $c = $waiting->first();
+            } elseif ($waiting->count() > 1) {
+                return 'Ada '.$waiting->count().' rencana menunggu: '.$waiting->map(fn ($w) => "#{$w->id}")->join(', ').'. Tulis nomornya, mis. /setuju '.$waiting->first()->id;
+            }
+        }
 
         return $c ? $fn($c) : 'Perintah tidak ditemukan. Contoh: /setuju 12';
     }
