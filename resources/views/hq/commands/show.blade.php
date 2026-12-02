@@ -16,6 +16,9 @@
                 @if ($command->project_type) · {{ \App\Models\Command::PROJECT_TYPES[$command->project_type] ?? $command->project_type }}@endif</p>
         </div>
         <div class="chips" style="align-items: center">
+            @if ($command->repo_url)
+                <a class="btn btn-s" href="{{ $command->repo_url }}" target="_blank" rel="noopener">Kode di GitHub ↗</a>
+            @endif
             @if ($command->preview_url && in_array($command->status, ['working', 'qa', 'done']))
                 <a class="btn btn-s {{ $command->status === 'done' ? 'btn-primary' : '' }}" href="{{ $command->preview_url }}" target="_blank" rel="noopener">Buka preview ↗</a>
             @endif

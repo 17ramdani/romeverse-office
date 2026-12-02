@@ -373,7 +373,8 @@ class CommandFlow
         $this->agent('peter', ['room' => 'work', 'status' => 'idle', 'task' => null], $source);
         $preview = $command->preview_url ?: $tasks->pluck('result_url')->filter()->last();
         $this->telegram->notify('done', "✅ Selesai #{$command->id}: <b>".e($command->title)."</b>\n{$tasks->count()} tugas · {$duration} · ".Hq::tokens($tokens).' token'
-            .($preview ? "\nPreview: ".e($preview) : ''));
+            .($preview ? "\nPreview: ".e($preview) : '')
+            .($command->repo_url ? "\nKode: ".e($command->repo_url) : ''));
     }
 
     /** Perintah lama (sebelum Fase 2) belum punya slug → buat agar folder & link preview benar. */

@@ -242,6 +242,16 @@ class HqTest extends TestCase
         $this->assertSame('stopped', Task::find($id)->status);
     }
 
+    public function test_runner_reports_github_repo(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $c = Command::create(['title' => 'X', 'body' => 'x', 'status' => 'draft', 'source' => 'web']);
+        $this->withToken('secret-test')->postJson("/api/hq/commands/{$c->id}/repo", ['repo_url' => 'https://evil.example/x'])->assertUnprocessable();
+        $this->withToken('secret-test')->postJson("/api/hq/commands/{$c->id}/repo", ['repo_url' => 'https://github.com/romeverse-lab/1-x'])->assertOk();
+        $this->assertSame('https://github.com/romeverse-lab/1-x', $c->fresh()->repo_url);
+        $this->get($this->hq."/perintah/{$c->id}")->assertSee('Kode di GitHub');
+    }
+
     public function test_daily_report_command(): void
     {
         $this->artisan('hq:daily-report')->assertSuccessful();

@@ -309,3 +309,15 @@ HQ (antrean) ◀──API + token──▶ runner.php (user Linux "agent", syste
 
 `.env` HQ: `PREVIEW_URL=https://preview.romeverse.space`. Log runner: `journalctl -u romeverse-runner -f`.
 Perbarui runner setelah `git pull`: `bash runner/install.sh`.
+
+### Opsi B — kode hasil kerja otomatis ke GitHub
+
+Setiap tugas selesai → runner commit lalu push ke `https://github.com/<GITHUB_OWNER>/<nomor-nama>` (repo dibuat
+otomatis, private). Link "Kode di GitHub" muncul di HQ dan di pesan Telegram "Selesai".
+
+- Pakai **organisasi GitHub khusus** (mis. `romeverse-lab`), bukan akun pribadi: token di VPS hanya bisa menyentuh
+  repo di organisasi itu, tidak bisa menyentuh `romeverse-office`.
+- Token: fine-grained, Resource owner = organisasi tersebut, All repositories, izin **Administration** dan
+  **Contents** (Read & write). Isi `GITHUB_OWNER` dan `GITHUB_TOKEN` di `/home/agent/runner/runner.env`.
+- Token dikirim ke git lewat variabel lingkungan, tidak tersimpan di `.git/config` proyek.
+- Database (`data/*.sqlite`) tidak ikut di-push.

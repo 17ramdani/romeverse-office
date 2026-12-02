@@ -22,6 +22,7 @@ Route::middleware(OfficeApiToken::class)->group(function () {
         Route::get('/tasks/{task}', [RunnerController::class, 'status']);
         Route::get('/commands/drafts', [RunnerController::class, 'drafts']);
         Route::post('/commands/{command}/plan', [RunnerController::class, 'plan']);
+        Route::post('/commands/{command}/repo', [RunnerController::class, 'repo']);
         Route::get('/queue/next', [RunnerController::class, 'next']);
         Route::post('/tasks/{task}/start', [RunnerController::class, 'start']);
         Route::post('/tasks/{task}/log', [RunnerController::class, 'log']);

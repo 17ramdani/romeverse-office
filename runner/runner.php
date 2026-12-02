@@ -46,6 +46,9 @@ const DEFAULTS = [
     'TASK_TIMEOUT_MINUTES' => '45',
     'QUOTA_RETRY_MINUTES' => '30',
     'TIMEZONE' => 'Asia/Jakarta',
+    'GITHUB_OWNER' => '',      // organisasi khusus hasil kerja agent, mis. romeverse-lab (kosong = tidak push)
+    'GITHUB_TOKEN' => '',      // fine-grained token milik organisasi itu saja
+    'GITHUB_PRIVATE' => 'true',
 ];
 function cfg(string $key): string
 {
@@ -118,9 +121,9 @@ function api(string $path): array
     return is_array($json) ? $json : [];
 }
 
-function git(string $dir, array $args): array
+function git(string $dir, array $args, ?array $env = null): array
 {
-    $proc = proc_open(array_merge(['git', '-C', $dir], $args), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    $proc = proc_open(array_merge(['git', '-C', $dir], $args), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     $out = stream_get_contents($pipes[1]);
     $err = stream_get_contents($pipes[2]);
     fclose($pipes[1]);
@@ -150,6 +153,68 @@ function resumeAt(string $text): string
     }
 
     return (new DateTimeImmutable('+'.(int) cfg('QUOTA_RETRY_MINUTES').' minutes'))->format(DATE_ATOM);
+}
+
+// ---------------------------------------------------------------- GitHub (opsi B)
+
+/** Panggil GitHub REST API dengan token organisasi. */
+function github(string $method, string $path, ?array $data = null): array
+{
+    $ch = curl_init('https://api.github.com'.$path);
+    $headers = ['Accept: application/vnd.github+json', 'Authorization: Bearer '.cfg('GITHUB_TOKEN'), 'X-GitHub-Api-Version: 2022-11-28', 'User-Agent: romeverse-runner'];
+    if ($data !== null) {
+        $headers[] = 'Content-Type: application/json';
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
+    }
+    curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30]);
+    $body = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+
+    return [$code, json_decode((string) $body, true) ?: []];
+}
+
+/**
+ * Push folder proyek ke https://github.com/<GITHUB_OWNER>/<slug> (repo dibuat otomatis bila belum ada).
+ * Mengembalikan [url|null, pesan].
+ */
+function pushProject(string $dir, array $cmd): array
+{
+    $owner = cfg('GITHUB_OWNER');
+    if ($owner === '' || cfg('GITHUB_TOKEN') === '') {
+        return [null, 'GitHub belum diatur — lewati push'];
+    }
+    $name = basename($dir);
+
+    [$code, $repo] = github('GET', "/repos/{$owner}/{$name}");
+    if ($code === 404) {
+        $payload = ['name' => $name, 'private' => cfg('GITHUB_PRIVATE') !== 'false', 'description' => mb_substr("Romeverse #{$cmd['id']}: {$cmd['title']}", 0, 300), 'has_wiki' => false];
+        [$code, $repo] = github('POST', "/orgs/{$owner}/repos", $payload);
+        if ($code === 404) { // GITHUB_OWNER ternyata akun pribadi, bukan organisasi
+            [$code, $repo] = github('POST', '/user/repos', $payload);
+        }
+        if ($code !== 201) {
+            return [null, "Gagal membuat repo {$owner}/{$name} (HTTP {$code}): ".short((string) ($repo['message'] ?? ''), 200)];
+        }
+    } elseif ($code !== 200) {
+        return [null, "GitHub tidak bisa diakses (HTTP {$code}): ".short((string) ($repo['message'] ?? ''), 200)];
+    }
+
+    // Token lewat variabel lingkungan (tidak muncul di daftar proses & tidak tersimpan di .git/config).
+    $env = getenv() + [
+        'GIT_CONFIG_COUNT' => '1',
+        'GIT_CONFIG_KEY_0' => 'http.https://github.com/.extraheader',
+        'GIT_CONFIG_VALUE_0' => 'AUTHORIZATION: basic '.base64_encode('x-access-token:'.cfg('GITHUB_TOKEN')),
+        'GIT_TERMINAL_PROMPT' => '0',
+    ];
+    [$rc, $out] = git($dir, ['push', '-q', "https://github.com/{$owner}/{$name}.git", 'HEAD:refs/heads/main'], $env);
+    if ($rc !== 0) {
+        return [null, 'Push gagal: '.short(str_replace(cfg('GITHUB_TOKEN'), '***', $out), 300)];
+    }
+
+    $url = (string) ($repo['html_url'] ?? "https://github.com/{$owner}/{$name}");
+
+    return [$url, "Kode tersimpan di {$url}"];
 }
 
 // ---------------------------------------------------------------- Claude Code
@@ -588,6 +653,18 @@ function runTask(array $t): void
         }
     }
 
+    // Opsi B: simpan kode ke GitHub (sebelum finish, supaya tercatat di log tugas & laporan selesai).
+    if ($commitCode === 0 || empty($t['command']['repo_url'])) {
+        [$repoUrl, $msg] = pushProject($dir, $t['command']);
+        if ($repoUrl || cfg('GITHUB_OWNER') !== '') {
+            hq('POST', "/tasks/{$id}/log", ['kind' => $repoUrl ? 'ok' : 'fail', 'message' => $msg]);
+            say($msg);
+        }
+        if ($repoUrl && $repoUrl !== ($t['command']['repo_url'] ?? null)) {
+            hq('POST', "/commands/{$t['command']['id']}/repo", ['repo_url' => $repoUrl]);
+        }
+    }
+
     $tests = null;
     if ($t['is_qa']) {
         $qa = json_decode((string) @file_get_contents($dir.'/qa-report.json'), true);
@@ -644,6 +721,23 @@ function describe(array $ev, string $dir): array
 }
 
 // ---------------------------------------------------------------- loop utama
+
+// php runner.php --push-all : push semua proyek yang sudah ada ke GitHub (sekali jalan, lalu keluar).
+if (in_array('--push-all', $argv, true)) {
+    foreach (glob(cfg('PROJECTS_DIR').'/*/.git', GLOB_ONLYDIR) ?: [] as $gitDir) {
+        $dir = dirname($gitDir);
+        $name = basename($dir);
+        if (! preg_match('/^(\d+)-/', $name, $m)) {
+            continue;
+        }
+        [$url, $msg] = pushProject($dir, ['id' => (int) $m[1], 'title' => $name]);
+        say("{$name}: {$msg}");
+        if ($url) {
+            hq('POST', "/commands/{$m[1]}/repo", ['repo_url' => $url]);
+        }
+    }
+    exit(0);
+}
 
 $GLOBALS['quotaWasEmpty'] = false;
 $once = in_array('--once', $argv, true);

@@ -75,6 +75,18 @@ class RunnerController extends Controller
         return response()->json(['command' => $command->only(['id', 'title', 'status'])], 201);
     }
 
+    /** Runner melaporkan repo GitHub tempat kode proyek di-push. */
+    public function repo(Request $request, Command $command): JsonResponse
+    {
+        $data = $request->validate(['repo_url' => ['required', 'url', 'starts_with:https://github.com/', 'max:300']]);
+        if ($command->repo_url !== $data['repo_url']) {
+            $command->update($data);
+            \App\Services\Feed::log('enzo', "menyimpan kode “{$command->title}” ke GitHub", ['source' => 'api', 'command_id' => $command->id]);
+        }
+
+        return response()->json(['command' => $command->only(['id', 'repo_url'])]);
+    }
+
     public function next(): JsonResponse
     {
         $task = $this->flow->nextTask();
@@ -92,7 +104,7 @@ class RunnerController extends Controller
             'is_qa' => in_array($task->task_type, \App\Support\Hq::QA_TYPES, true),
             'command' => [
                 'id' => $c->id, 'title' => $c->title, 'body' => $c->body, 'slug' => $c->slug,
-                'project_type' => $c->project_type ?? 'static', 'preview_url' => $c->preview_url,
+                'project_type' => $c->project_type ?? 'static', 'preview_url' => $c->preview_url, 'repo_url' => $c->repo_url,
                 'plan' => $plan ? ['summary' => $plan->summary, 'features' => $plan->features] : null,
             ],
             // Konteks: tugas sebelumnya di perintah ini (siapa mengerjakan apa, hasilnya).

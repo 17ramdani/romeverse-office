@@ -40,8 +40,14 @@ echo "✓ PHP preview: $(systemctl is-active romeverse-preview-php)"
 # 4. Runner: aktifkan (dinyalakan ulang bila sudah berjalan, agar runner.php baru dipakai)
 systemctl enable romeverse-runner >/dev/null
 if systemctl is-active --quiet romeverse-runner; then
-  systemctl restart romeverse-runner
-  echo "✓ runner diperbarui & dinyalakan ulang"
+  # Restart di tengah tugas = tugas diulang dari awal (boros kuota). Restart hanya bila diminta.
+  if [ "${1:-}" = "--restart" ]; then
+    systemctl restart romeverse-runner
+    echo "✓ runner diperbarui & dinyalakan ulang"
+  else
+    echo "• runner.php baru sudah disalin. Agar dipakai, restart saat TIDAK ada tugas berjalan (cek HQ → Papan tugas):"
+    echo "    bash runner/install.sh --restart"
+  fi
 else
   echo "• runner belum dinyalakan. Setelah HQ_TOKEN diisi dan Claude Code login:"
   echo "    systemctl start romeverse-runner && journalctl -u romeverse-runner -f"
